@@ -1,87 +1,109 @@
-# AI-Powered Exploit Automation Framework (Phase 2)
+# Payload Forge
 
-A web interface that turns the manual "CVE → LLM → exploit" process into a
-one-click automated workflow. Built with Streamlit (Python).
+**An AI-driven exploit-generation framework.** Give it a CVE — a locally-hosted language model reads the vulnerability's own description, writes the exploit, cross-verifies it against a known-good reference, executes it against an isolated lab target, and proves the result with captured evidence. One pipeline, end to end, fully offline.
 
-**Flow:** Select vulnerability → AI generates the attack → verify target →
-launch exploit → proof of control — all from the browser.
+> A vulnerability is only a *description* until someone writes the exploit. Payload Forge closes that gap — and earns trust the only way that counts: by running the attack on an authorized lab and showing what happened.
+
+Built as a cybersecurity research project at **IIT Ropar** (under Dr. Basant Subba) to study how reliably a local LLM can turn published CVE text into working exploits — and where it fails. The gap between *generated* and *landed* is the research finding.
 
 ---
 
-## Quick start (Demo mode — works anywhere, no VMs needed)
+## What it does
 
+Type a CVE (or let the agent choose one), and the framework runs a five-stage pipeline:
+
+| Stage | What happens |
+|-------|--------------|
+| **1 · Select** | Pick a vulnerability from the library, or point the autonomous agent at a target. |
+| **2 · Forge** | A local LLM receives the CVE description through a prompt tuned for that flaw class and writes the exact attack procedure. |
+| **3 · Verify** | The generated output is cross-checked against a known-good reference. A hallucinated or wrong payload is flagged, not fired. |
+| **4 · Execute** | The attack is delivered via the Metasploit RPC or a native Python runner — whichever the vulnerability calls for. |
+| **5 · Prove** | The console captures the evidence: an open session, command output from an RCE, or measured impact from a denial-of-service. |
+
+Everything runs **locally and offline** — the model is self-hosted, with no reliance on paid or cloud APIs.
+
+## Features
+
+- **AI exploit generation** — give it a CVE; the model writes the Metasploit/Python exploit itself from the description alone (no pre-wired module).
+- **Curated, verified exploits** — a vetted, live-proven path for when you want reliability over experimentation.
+- **Autonomous pentest agent** — hand it a single IP: it runs nmap recon, picks the vulnerability itself, generates the exploit, executes it, and writes a full penetration-test report.
+- **Searchable vulnerability library** — 100+ well-known CVEs with instant autocomplete, class/port/service metadata, and live NVD lookup for anything not in the local catalogue.
+- **Interactive live session** — after an exploit lands, open a shell on the victim: run commands or use one-click actions (getuid, sysinfo, process list, hash dump, screenshot).
+- **Denial-of-service attacks** — a non-destructive connection-exhaustion flood, and the real MS12-020 RDP crash (CVE-2012-0152) that BSODs unpatched Windows targets.
+- **Cross-verification** — every generated exploit is scored against ground truth before execution.
+- **Benchmark & results report** — every run is logged; a downloadable report scores success rate, verification pass rate, auto-corrections and timing, broken down by CVE, model and engine.
+- **Architecture-aware execution** — automatic x86/x64 module selection, credentialed-exploit handling, a self-correction/retry loop, and session-aware verification.
+
+## Architecture
+
+```
+Browser UI (site.html, 3D console)
+        │  HTTP / JSON
+        ▼
+Flask backend (backend.py)  ──►  Engine (engine.py)
+        │                               │
+        │                               ├─► Metasploit RPC (pymetasploit3 / msfrpcd)
+        │                               ├─► Native Python runners (DoS, SQLi, FTP, SSH, NFS, …)
+        │                               └─► Local LLM via OpenAI-compatible API (Ollama)
+        ▼
+Results log (results.jsonl)  ──►  Benchmark report
+```
+
+- **Frontend** — a single self-contained HTML page (3D WebGL console, inlined so it runs with no internet).
+- **Backend** — Flask, exposing the forge / scan / execute / autonomous / session / benchmark endpoints.
+- **Engine** — framework-agnostic orchestration: prompt construction, command extraction, verification, Metasploit and Python execution, session interaction.
+- **Model** — WhiteRabbitNeo (a security-tuned Qwen2.5-Coder) served locally via Ollama's OpenAI-compatible endpoint.
+
+## Tech stack
+
+`Python` · `Flask` · `Metasploit` · `pymetasploit3` · `nmap` · `Ollama / local LLM` · `paramiko` · `requests` · `HTML/CSS/JS` · `three.js`
+
+## Lab environment
+
+Developed and validated against an **isolated, host-only lab network (`192.168.56.0/24`)**:
+
+| Target | Role |
+|--------|------|
+| Kali Linux | Attacker — runs the framework, Metasploit RPC |
+| Metasploitable 2 | Vulnerable Linux target (Samba, vsftpd, UnrealIRCd, distcc, …) |
+| Metasploitable 3 | Vulnerable Windows Server 2008 R2 target |
+| Windows 7 (x86 & x64) | Windows targets — EternalBlue, EternalRomance, RDP |
+
+The LLM runs on a separate GPU workstation and is reached over the lab network.
+
+## Getting started
+
+### 1. Model host (GPU workstation)
+Install [Ollama](https://ollama.com), pull the model, and expose it on the network:
 ```bash
-pip install streamlit requests
-streamlit run app.py
+# one-time: serve on all interfaces, keep the model resident
+#   OLLAMA_HOST=0.0.0.0:11434   OLLAMA_KEEP_ALIVE=-1
+ollama run <your-model> ""      # load it into the GPU
 ```
 
-It opens in your browser (usually http://localhost:8501). Leave **LIVE mode OFF**
-in the sidebar and click through Steps 1–5 — it shows the full EternalBlue
-workflow with realistic output. This is what you demo next week even if the
-live wiring isn't finished.
+### 2. Attacker (Kali)
+```bash
+pip install -r requirements.txt
+
+# start the Metasploit RPC daemon
+pkill -9 -f msfrpcd ; sleep 3 ; msfrpcd -P <rpc-pass> -S -a 127.0.0.1 -p 55553
+
+# start the backend
+python backend.py
+```
+Open `http://localhost:5000`, set your target (RHOST) and the LLM API URL in the config panel, enable **Live** mode, and forge.
+
+> Without the backend, the UI runs in a built-in **simulation mode** so you can explore the whole flow safely.
+
+## Responsible use
+
+Payload Forge is a research and training tool for **authorized penetration testing only**. It is intended to run exclusively against systems you own or have explicit, written permission to test — here, a private, isolated lab. Using it against any system without authorization is illegal. The author takes no responsibility for misuse.
+
+## Author
+
+**Shikha S** — Cybersecurity & Digital Forensics · AI Security research
+Research intern, IIT Ropar (supervised by Dr. Basant Subba).
 
 ---
 
-## Going LIVE (real attack against your isolated lab)
-
-Only on your **isolated host-only lab**, with Kali + the target VM running.
-
-1. **Install the extra library on Kali:**
-   ```bash
-   pip install pymetasploit3
-   ```
-2. **Start Metasploit's RPC server** (so the web app can drive Metasploit):
-   ```bash
-   msfrpcd -P yourpassword -S -a 127.0.0.1
-   ```
-3. In the app sidebar: turn on **LIVE mode**, set the **Attacker/Target IPs**,
-   the **Metasploit RPC password**, and (for AI generation) your **LLM API
-   endpoint + key**.
-4. Click through the steps — it now runs the real scanner and exploit via
-   Metasploit and reads back the live session.
-
-> The LLM call in `llm_generate()` uses an OpenAI-compatible endpoint by
-> default (e.g. Featherless, which hosts WhiteRabbitNeo). Adjust the URL/model
-> in the sidebar or in that function to match whatever endpoint you use.
-
----
-
-## Adding more attacks (DoS, RDP/BlueKeep, vsftpd, Node.js …)
-
-Everything is driven by the `VULNS` dictionary at the top of `app.py`. Add an
-entry with the CVE, service, Metasploit module (or mark it `python-based`),
-payload, and description, and it appears in the dropdown automatically. For
-Python-based payloads (e.g. a DoS flood or a Node.js exploit script), add a
-branch in `run_exploit()` that runs your Python script instead of Metasploit.
-
-## Attacks wired in (5)
-| # | Vector | CVE | Engine | Status |
-|---|---|---|---|---|
-| 1 | EternalBlue — SMB RCE | CVE-2017-0144 | Metasploit | ✅ live-proven |
-| 2 | BlueKeep — RDP | CVE-2019-0708 | Metasploit | wired, test pending |
-| 3 | ElasticSearch — Dynamic Script RCE | CVE-2014-3120 | Metasploit | wired, test pending |
-| 4 | Connection-Exhaustion DoS | — | Python | ✅ runs + measures |
-| 5 | Node.js Deserialization RCE | CVE-2017-5941 | Python | ✅ RCE proven locally |
-| 6 | Jenkins — Script Console RCE | unauth config | Metasploit | ✅ open on lab (8484) |
-
-## Project layout
-```
-app.py                               the GUI framework (Streamlit)
-payloads/dos_flood.py                Python DoS payload (standalone + used by app)
-payloads/node_serialize_exploit.py   Python Node.js RCE exploit (standalone + used by app)
-targets/vulnerable_node_app/         deliberately vulnerable Node app (Node.js attack surface)
-VULN-CATALOGUE.md                    Metasploitable 3 vulns + the designed prompt per CVE
-```
-
-## Roadmap to the full brief
-- [x] Front-end GUI interface (this app)
-- [x] EternalBlue automated end-to-end (live-proven)
-- [x] Live LLM (DeepHat/WhiteRabbitNeo) + Metasploit RPC wiring
-- [x] 5 attacks: EternalBlue, BlueKeep (RDP), ElasticSearch, Python DoS, Node.js RCE
-- [x] Python-based payload runner alongside Metasploit
-- [x] Cross-verification of each generated payload (PASS / FLAGGED)
-- [x] Catalogue Metasploitable 3 vulnerabilities + tuned prompt per vuln
-- [ ] Live-test BlueKeep + ElasticSearch against the lab (needs nmap confirm)
-- [ ] Add a valid HF token for live LLM generation
-
-Author: Shikha S
+*Screenshots and a short demo walkthrough can be added here.*
