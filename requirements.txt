@@ -1,0 +1,8 @@
+# Streamlit console (app.py)
+streamlit>=1.30
+# API backend (backend.py)
+flask>=3.0
+flask-cors>=4.0
+# shared
+requests>=2.31
+pymetasploit3>=1.0.3

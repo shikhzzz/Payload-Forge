@@ -1,0 +1,15 @@
+{
+  "name": "vulnerable-node-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Deliberately vulnerable Node.js app (CVE-2017-5941 node-serialize RCE) — isolated lab target only",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "4.17.1",
+    "cookie-parser": "1.4.5",
+    "node-serialize": "0.0.4"
+  }
+}
